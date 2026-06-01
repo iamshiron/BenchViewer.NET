@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Basic/Shiron.Benchviewer.Samples.Basic.csproj" />
+  </Folder>
+</Solution>
