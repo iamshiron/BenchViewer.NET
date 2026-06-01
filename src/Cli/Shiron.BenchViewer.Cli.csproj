@@ -1,0 +1,20 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Spectre.Console.Cli"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Core\Shiron.BenchViewer.Core.csproj"/>
+        <ProjectReference Include="..\Data\Shiron.BenchViewer.Data.csproj"/>
+        <ProjectReference Include="..\Server\Shiron.BenchViewer.Server.csproj"/>
+    </ItemGroup>
+
+</Project>

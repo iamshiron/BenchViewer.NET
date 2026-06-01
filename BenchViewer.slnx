@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Cli/Shiron.BenchViewer.Cli.csproj" />
+      <Project Path="src/Core/Shiron.BenchViewer.Core.csproj" />
+      <Project Path="src/Data/Shiron.BenchViewer.Data.csproj" />
+      <Project Path="src/Server/Shiron.BenchViewer.Server.csproj" />
+  </Folder>
+</Solution>
