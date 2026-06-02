@@ -10,6 +10,7 @@ namespace Shiron.BenchViewer.Cli.Commands;
 public sealed class ExecuteCommand : AsyncCommand<ExecuteCommand.Settings> {
     public sealed class Settings : CommandSettings {
         [CommandArgument(0, "<project>")] public string Project { get; init; } = null!;
+        [CommandOption("-d|--dir")] public string Directory { get; init; } = null!;
     }
 
     protected async override Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
@@ -102,6 +103,34 @@ public sealed class ExecuteCommand : AsyncCommand<ExecuteCommand.Settings> {
 
         var selectedBenchmarks = AnsiConsole.Prompt(prompt);
         AnsiConsole.WriteLine($"Selected benchmarks: {string.Join(", ", selectedBenchmarks)}");
+
+        AnsiConsole.WriteLine("Running benchmarks...");
+        var benchmarkStartInfo = new ProcessStartInfo {
+            FileName = "dotnet",
+            Arguments =
+                $"run --project {projFile} -c Release -- --filter {string.Join(" ", selectedBenchmarks)} -e JSON --artifacts {Path.Combine(Directory.GetCurrentDirectory(), "artifacts")}",
+            WorkingDirectory = folder,
+            CreateNoWindow = true,
+            UseShellExecute = false
+        };
+
+        var benchmarkProcess = Process.Start(benchmarkStartInfo);
+        if (benchmarkProcess == null) throw new InvalidOperationException("Failed to start benchmark process");
+
+        await benchmarkProcess.WaitForExitAsync(cancellationToken);
+        if (benchmarkProcess.ExitCode != 0) throw new InvalidOperationException($"Failed to run benchmarks. Exit code: {benchmarkProcess.ExitCode}");
+
+        var jsonFiles = benchmarkProjectDto.Classes.Select(c =>
+            Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "results", $"{benchmarkProjectDto.Name}.{c.TypeName}-report-full-compressed.json")
+        ).Select(f => new Tuple<string, bool>(
+            f, File.Exists(f)
+        ));
+
+        foreach (var (file, exists) in jsonFiles) {
+            AnsiConsole.WriteLine($"[Debug]: File: '{file}', Exists: {exists}");
+        }
+
+        AnsiConsole.WriteLine("Done.");
 
         return 0;
     }
