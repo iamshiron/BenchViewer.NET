@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis.CSharp;
@@ -111,5 +112,33 @@ public partial class BenchmarkRunner {
         }
 
         return projects.ToImmutableList();
+    }
+
+    public async Task ExecuteBenchmarksAsync(IEnumerable<BenchmarkMethodDto> methods, string artifactsDir, CancellationToken cancellationToken = default) {
+        Dictionary<BenchmarkProjectDto, List<BenchmarkMethodDto>> benchmarks = [];
+
+        foreach (var method in methods) {
+            if (!benchmarks.ContainsKey(method.Class.Project)) benchmarks.Add(method.Class.Project, []);
+            benchmarks[method.Class.Project].Add(method);
+        }
+
+        foreach (var project in benchmarks.Keys) {
+            var benchmarkMethods = benchmarks[project];
+
+            var startInfo = new ProcessStartInfo {
+                FileName = "dotnet",
+                Arguments =
+                    $"run --project {project.ProjectFilePath} -c Release -- --filter {string.Join(" ", benchmarkMethods.Select(m => m.FullName))} -e JSON --artifacts {artifactsDir}",
+                UseShellExecute = false,
+                WorkingDirectory = Directory.GetCurrentDirectory(),
+                CreateNoWindow = true
+            };
+
+            using var process = Process.Start(startInfo);
+            if (process == null) throw new InvalidOperationException($"Failed to start process for {project.ProjectFilePath}");
+
+            await process.WaitForExitAsync(cancellationToken);
+            if (process.ExitCode != 0) throw new InvalidOperationException($"Process for {project.ProjectFilePath} exited with code: {process.ExitCode}");
+        }
     }
 }

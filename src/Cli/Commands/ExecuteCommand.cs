@@ -12,10 +12,6 @@ namespace Shiron.BenchViewer.Cli.Commands;
 
 [Description("Executes a benchmark and generates reports")]
 public sealed class ExecuteCommand : AsyncCommand<ExecuteCommand.Settings> {
-    private const string SelectionClassPrefix = "Class - ";
-    private const string SelectionMethodPrefix = "Method - ";
-    private const string SelectionProjectPrefix = "Project - ";
-
     public sealed class Settings : CommandSettings {
         [CommandOption("-d|--dir")]
         [Description("The base directory to store the artifacts")]
@@ -49,9 +45,7 @@ public sealed class ExecuteCommand : AsyncCommand<ExecuteCommand.Settings> {
             var prompt = new MultiSelectionPrompt<IBenchmarkSelectionNode>()
                 .Title("Select benchmarks to run:")
                 .PageSize(10)
-                .InstructionsText(
-                    "[grey](Press [blue]<space>[/] to toggle a benchmark, " +
-                    "[green]<enter>[/] to accept)[/]")
+                .InstructionsText("[grey](Press [blue]<space>[/] to toggle a benchmark, [green]<enter>[/] to accept)[/]")
                 .UseConverter(node => node.DisplayName);
 
             var rootNode = prompt.AddChoice(new AllSelectionNode());
@@ -65,8 +59,10 @@ public sealed class ExecuteCommand : AsyncCommand<ExecuteCommand.Settings> {
                 }
             }
 
-            var selectedBenchmarks = AnsiConsole.Prompt(prompt).OfType<MethodSelectionNode>();
+            var selectedBenchmarks = AnsiConsole.Prompt(prompt).OfType<MethodSelectionNode>().ToArray();
             AnsiConsole.WriteLine($"Selected benchmarks: {string.Join(", ", selectedBenchmarks.Select(b => b.DisplayName))}");
+
+            await benchmarkRunner.ExecuteBenchmarksAsync(selectedBenchmarks.Select(b => b.Method), artifactsDir, cancellationToken);
         } catch (Exception e) {
             AnsiConsole.WriteException(e);
             throw;
