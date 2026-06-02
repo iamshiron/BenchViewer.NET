@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -7,14 +8,30 @@ using Spectre.Console.Cli;
 
 namespace Shiron.BenchViewer.Cli.Commands;
 
+[Description("Executes a benchmark and generates reports")]
 public sealed class ExecuteCommand : AsyncCommand<ExecuteCommand.Settings> {
+    private const string SelectionClassPrefix = "Class - ";
+    private const string SelectionMethodPrefix = "Method - ";
+
     public sealed class Settings : CommandSettings {
-        [CommandArgument(0, "<project>")] public string Project { get; init; } = null!;
-        [CommandOption("-d|--dir")] public string Directory { get; init; } = null!;
+        [CommandArgument(0, "<project>")]
+        [Description("The path to the project file")]
+        public string Project { get; init; } = null!;
+
+        [CommandOption("-d|--dir")]
+        [Description("The base directory to store the artifacts")]
+        public string? Directory { get; init; }
     }
 
     protected async override Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) {
         var projFile = Path.Combine(Directory.GetCurrentDirectory(), settings.Project);
+        var artifactsDir = settings.Directory ?? Path.Combine(Directory.GetCurrentDirectory(), "artifacts");
+
+        AnsiConsole.WriteLine($"[Debug]: Project file: {projFile}");
+        AnsiConsole.WriteLine($"[Debug]: Artifacts directory: {Path.GetFullPath(artifactsDir)}");
+
+        if (!Directory.Exists(artifactsDir)) throw new InvalidOperationException($"Artifacts directory '{artifactsDir}' does not exist");
+
         if (!projFile.EndsWith(".csproj")) throw new ArgumentException("Project file must be a .csproj file", nameof(settings.Project));
         if (!File.Exists(projFile)) throw new FileNotFoundException("Project file not found", projFile);
 
@@ -95,20 +112,27 @@ public sealed class ExecuteCommand : AsyncCommand<ExecuteCommand.Settings> {
 
         var rootNode = prompt.AddChoice("All");
         foreach (var benchmarkClass in benchmarkProjectDto.Classes) {
-            var classNode = rootNode.AddChild($"Class - {benchmarkClass.FullName}");
+            var classNode = rootNode.AddChild($"{SelectionClassPrefix}{benchmarkClass.FullName}");
             foreach (var method in benchmarkClass.Methods) {
-                classNode.AddChild($"Method - {method.FullName}");
+                classNode.AddChild($"{SelectionMethodPrefix}{method.FullName}");
             }
         }
 
-        var selectedBenchmarks = AnsiConsole.Prompt(prompt);
+        var rawSelection = AnsiConsole.Prompt(prompt);
+        AnsiConsole.WriteLine($"[Debug]: Raw selection: {string.Join(", ", rawSelection)}");
+
+        var selectedBenchmarks = rawSelection
+            .Select(s => s.StartsWith(SelectionClassPrefix) ? s[SelectionClassPrefix.Length..] : s)
+            .Select(s => s.StartsWith(SelectionMethodPrefix) ? s[SelectionMethodPrefix.Length..] : s)
+            .ToArray();
+
         AnsiConsole.WriteLine($"Selected benchmarks: {string.Join(", ", selectedBenchmarks)}");
 
         AnsiConsole.WriteLine("Running benchmarks...");
         var benchmarkStartInfo = new ProcessStartInfo {
             FileName = "dotnet",
             Arguments =
-                $"run --project {projFile} -c Release -- --filter {string.Join(" ", selectedBenchmarks)} -e JSON --artifacts {Path.Combine(Directory.GetCurrentDirectory(), "artifacts")}",
+                $"run --project {projFile} -c Release -- --filter {string.Join(" ", selectedBenchmarks)} -e JSON --artifacts {artifactsDir}",
             WorkingDirectory = folder,
             CreateNoWindow = true,
             UseShellExecute = false
@@ -121,7 +145,7 @@ public sealed class ExecuteCommand : AsyncCommand<ExecuteCommand.Settings> {
         if (benchmarkProcess.ExitCode != 0) throw new InvalidOperationException($"Failed to run benchmarks. Exit code: {benchmarkProcess.ExitCode}");
 
         var jsonFiles = benchmarkProjectDto.Classes.Select(c =>
-            Path.Combine(Directory.GetCurrentDirectory(), "artifacts", "results", $"{benchmarkProjectDto.Name}.{c.TypeName}-report-full-compressed.json")
+            Path.Combine(artifactsDir, "results", $"{benchmarkProjectDto.Name}.{c.TypeName}-report-full-compressed.json")
         ).Select(f => new Tuple<string, bool>(
             f, File.Exists(f)
         ));
