@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Shiron.BenchViewer.Data;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -33,22 +34,40 @@ public sealed class ExecuteCommand : AsyncCommand<ExecuteCommand.Settings> {
         AnsiConsole.WriteLine($"Scanning benchmarks for {settings.Project}...");
         var sourceFiles = Directory.GetFiles(folder, "*.cs", SearchOption.AllDirectories);
         foreach (var file in sourceFiles) {
+            AnsiConsole.WriteLine($"Scanning {file}...");
+
             var data = await File.ReadAllTextAsync(file, cancellationToken);
             var tree = CSharpSyntaxTree.ParseText(data, cancellationToken: cancellationToken);
             var root = tree.GetCompilationUnitRoot(cancellationToken);
-            var classes = root.DescendantNodes().OfType<ClassDeclarationSyntax>();
+            var namespaces = root.DescendantNodes().OfType<BaseNamespaceDeclarationSyntax>();
 
-            foreach (var c in classes) {
-                var className = c.Identifier.ValueText;
-                var methods =
-                    c.DescendantNodes().OfType<MethodDeclarationSyntax>()
-                        .Where(m => m.AttributeLists
-                            .SelectMany(al => al.Attributes)
-                            .Any(a => a.Name.ToString().Equals("Benchmark", StringComparison.OrdinalIgnoreCase))
-                        ).ToList();
+            AnsiConsole.WriteLine($"[Debug]: Namespaces ({namespaces.Count()}): {string.Join(", ", namespaces.Select(n => n.Name.ToString()))}");
 
-                if (methods.Count == 0) continue;
-                AnsiConsole.WriteLine($"{className} has {methods.Count()} benchmarks: {string.Join(", ", methods.Select(m => m.Identifier.ValueText))}");
+            foreach (var n in namespaces) {
+                var classes = n.DescendantNodes().OfType<ClassDeclarationSyntax>();
+                foreach (var c in classes) {
+                    var className = c.Identifier.ValueText;
+                    var methods =
+                        c.DescendantNodes().OfType<MethodDeclarationSyntax>()
+                            .Where(m => m.AttributeLists
+                                .SelectMany(al => al.Attributes)
+                                .Any(a => a.Name.ToString().Equals("Benchmark", StringComparison.OrdinalIgnoreCase))
+                            ).ToList();
+
+                    if (methods.Count == 0) continue;
+                    var benchmarkClassDto = new BenchmarkClassDto {
+                        FullName = $"{n.Name}.{c.Identifier.ValueText}",
+                        NamespaceName = n.Name.ToString(),
+                        TypeName = c.Identifier.ValueText,
+                        Methods = methods.Select(m => new BenchmarkMethodDto {
+                            FullName = $"{n.Name}.{c.Identifier.ValueText}.{m.Identifier.ValueText}",
+                            Name = m.Identifier.ValueText
+                        }).ToList()
+                    };
+
+                    AnsiConsole.WriteLine(benchmarkClassDto.ToString());
+                    AnsiConsole.WriteLine(string.Join("\n", benchmarkClassDto.Methods));
+                }
             }
         }
 
