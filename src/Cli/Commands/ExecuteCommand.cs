@@ -85,6 +85,24 @@ public sealed class ExecuteCommand : AsyncCommand<ExecuteCommand.Settings> {
             }
         }
 
+        var prompt = new MultiSelectionPrompt<string>()
+            .Title("Select benchmarks to run:")
+            .PageSize(10)
+            .InstructionsText(
+                "[grey](Press [blue]<space>[/] to toggle a benchmark, " +
+                "[green]<enter>[/] to accept)[/]");
+
+        var rootNode = prompt.AddChoice("All");
+        foreach (var benchmarkClass in benchmarkProjectDto.Classes) {
+            var classNode = rootNode.AddChild($"Class - {benchmarkClass.FullName}");
+            foreach (var method in benchmarkClass.Methods) {
+                classNode.AddChild($"Method - {method.FullName}");
+            }
+        }
+
+        var selectedBenchmarks = AnsiConsole.Prompt(prompt);
+        AnsiConsole.WriteLine($"Selected benchmarks: {string.Join(", ", selectedBenchmarks)}");
+
         return 0;
     }
 }
