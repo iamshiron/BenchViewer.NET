@@ -1,5 +1,9 @@
+using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Shiron.BenchViewer.Data;
 
 namespace Shiron.BenchViewer.Core;
 
@@ -52,5 +56,60 @@ public partial class BenchmarkRunner {
         }
 
         throw new ArgumentException($"Solution file '{file}' is not a valid solution file. It must end with '.sln' or '.slnx'");
+    }
+
+    public async Task<IImmutableList<BenchmarkProjectDto>> ResolveBenchmarks(CancellationToken cancellationToken = default) {
+        List<BenchmarkProjectDto> projects = [];
+
+        foreach (var projFile in ProjectFiles) {
+            var folder = Path.GetDirectoryName(projFile) ?? throw new InvalidOperationException($"Failed to get project folder for {projFile}");
+
+            var benchmarkProjectDto = new BenchmarkProjectDto {
+                Name = Path.GetFileName(projFile).Replace(".csproj", ""),
+                ProjectFilePath = projFile,
+                Path = folder
+            };
+
+            var sourceFiles = Directory.GetFiles(folder, "*.cs", SearchOption.AllDirectories);
+            foreach (var file in sourceFiles) {
+                var data = await File.ReadAllTextAsync(file, cancellationToken);
+                var tree = CSharpSyntaxTree.ParseText(data, cancellationToken: cancellationToken);
+                var root = tree.GetCompilationUnitRoot(cancellationToken);
+                var namespaces = root.DescendantNodes().OfType<BaseNamespaceDeclarationSyntax>();
+
+                foreach (var n in namespaces) {
+                    var classes = n.DescendantNodes().OfType<ClassDeclarationSyntax>();
+                    foreach (var c in classes) {
+                        var className = c.Identifier.ValueText;
+                        var methods =
+                            c.DescendantNodes().OfType<MethodDeclarationSyntax>()
+                                .Where(m => m.AttributeLists
+                                    .SelectMany(al => al.Attributes)
+                                    .Any(a => a.Name.ToString().Equals("Benchmark", StringComparison.OrdinalIgnoreCase))
+                                ).ToList();
+
+                        if (methods.Count == 0) continue;
+                        var benchmarkClassDto = new BenchmarkClassDto {
+                            FullName = $"{n.Name}.{c.Identifier.ValueText}",
+                            NamespaceName = n.Name.ToString(),
+                            TypeName = c.Identifier.ValueText,
+                            Project = benchmarkProjectDto
+                        };
+
+                        benchmarkClassDto.Methods.AddRange(methods.Select(m => new BenchmarkMethodDto {
+                            FullName = $"{n.Name}.{c.Identifier.ValueText}.{m.Identifier.ValueText}",
+                            Name = m.Identifier.ValueText,
+                            Class = benchmarkClassDto
+                        }));
+
+                        benchmarkProjectDto.Classes.Add(benchmarkClassDto);
+                    }
+                }
+            }
+
+            projects.Add(benchmarkProjectDto);
+        }
+
+        return projects.ToImmutableList();
     }
 }

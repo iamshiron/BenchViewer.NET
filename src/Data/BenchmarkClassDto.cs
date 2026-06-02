@@ -5,5 +5,6 @@ public record BenchmarkClassDto {
     public required string NamespaceName { get; init; }
     public required string TypeName { get; init; }
 
-    public IList<BenchmarkMethodDto> Methods { get; init; } = [];
+    public List<BenchmarkMethodDto> Methods { get; init; } = [];
+    public required BenchmarkProjectDto Project { get; init; }
 }
