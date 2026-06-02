@@ -17,7 +17,7 @@ public sealed class ExecuteCommand : AsyncCommand<ExecuteCommand.Settings> {
         if (!projFile.EndsWith(".csproj")) throw new ArgumentException("Project file must be a .csproj file", nameof(settings.Project));
         if (!File.Exists(projFile)) throw new FileNotFoundException("Project file not found", projFile);
 
-        var folder = Path.GetDirectoryName(projFile);
+        var folder = Path.GetDirectoryName(projFile) ?? throw new InvalidOperationException("Failed to get project folder");
 
         AnsiConsole.WriteLine($"Compiling benchmarks for {settings.Project}...");
         var info = new ProcessStartInfo("dotnet", $"build {projFile}");
@@ -32,6 +32,12 @@ public sealed class ExecuteCommand : AsyncCommand<ExecuteCommand.Settings> {
         if (process.ExitCode != 0) throw new InvalidOperationException($"Failed to compile project. Exit code: {process.ExitCode}");
 
         AnsiConsole.WriteLine($"Scanning benchmarks for {settings.Project}...");
+        var benchmarkProjectDto = new BenchmarkProjectDto {
+            Name = Path.GetFileName(projFile).Replace(".csproj", ""),
+            ProjectFilePath = projFile,
+            Path = folder
+        };
+
         var sourceFiles = Directory.GetFiles(folder, "*.cs", SearchOption.AllDirectories);
         foreach (var file in sourceFiles) {
             AnsiConsole.WriteLine($"Scanning {file}...");
@@ -65,9 +71,17 @@ public sealed class ExecuteCommand : AsyncCommand<ExecuteCommand.Settings> {
                         }).ToList()
                     };
 
-                    AnsiConsole.WriteLine(benchmarkClassDto.ToString());
-                    AnsiConsole.WriteLine(string.Join("\n", benchmarkClassDto.Methods));
+                    benchmarkProjectDto.Classes.Add(benchmarkClassDto);
                 }
+            }
+        }
+
+        AnsiConsole.WriteLine("Found benchmarks:");
+
+        foreach (var benchmarkClass in benchmarkProjectDto.Classes) {
+            AnsiConsole.WriteLine($"Class: {benchmarkClass.FullName}");
+            foreach (var method in benchmarkClass.Methods) {
+                AnsiConsole.WriteLine($"  Method: {method.FullName}");
             }
         }
 

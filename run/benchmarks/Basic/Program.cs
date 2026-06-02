@@ -5,7 +5,7 @@ namespace Shiron.Benchviewer.Samples.Basic;
 
 public static class Program {
     public static void Main(string[] args) {
-        BenchmarkRunner.Run<ListBenchmarks>(args: args);
+        BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
     }
 }
 
