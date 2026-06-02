@@ -8,6 +8,7 @@ app.Configure(c => {
     c.SetApplicationVersion(BenchViewer.Version);
 
     c.AddCommand<ExecuteCommand>("execute");
+    c.AddCommand<ViewCommand>("view");
 });
 
 await app.RunAsync(args);
